@@ -8,8 +8,26 @@ import { FilterParamsSchema } from '@/schemas/filter-params.schema';
 import { JiraPaginatedIssueResponseSchema } from '@/schemas/jira-issue.schema';
 import { DEMO_PRIORITIES, DEMO_MODE_ENABLED, generateDemoIssues } from '@/lib/demo/mock-data';
 import type { FilterState } from '@/types/filters';
-import type { AppliedFilters } from '@/types/processed';
+import type { AppliedFilters, ContributorStats, TeamSummary } from '@/types/processed';
 import type { JiraIssue, JiraPriority } from '@/types/jira';
+
+function serializeForJSON(contributors: ContributorStats[], teamSummary: TeamSummary) {
+  const serializedContributors = contributors.map(c => ({
+    ...c,
+    issues: c.issues.map(issue => ({
+      ...issue,
+      dueDate: issue.dueDate ? issue.dueDate.toISOString() : null,
+      resolutionDate: issue.resolutionDate ? issue.resolutionDate.toISOString() : null,
+    })),
+  }));
+
+  const serializedTeamSummary = {
+    ...teamSummary,
+    generatedAt: teamSummary.generatedAt.toISOString(),
+  };
+
+  return { contributors: serializedContributors, teamSummary: serializedTeamSummary };
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -83,9 +101,11 @@ export async function GET(request: NextRequest) {
         DEMO_PRIORITIES
       );
 
+      const serialized = serializeForJSON(contributors, teamSummary);
+
       return NextResponse.json({
-        contributors,
-        teamSummary,
+        contributors: serialized.contributors,
+        teamSummary: serialized.teamSummary,
         rawIssueCount: demoIssues.length,
         jqlUsed: jql,
         jqlExplanation: [...jqlExplanation, '⚠️ DEMO MODE: Using simulated data'],
@@ -101,8 +121,8 @@ export async function GET(request: NextRequest) {
     });
 
     interface CachedData {
-      contributors: ReturnType<typeof processIssues>['contributors'];
-      teamSummary: ReturnType<typeof processIssues>['teamSummary'];
+      contributors: ReturnType<typeof serializeForJSON>['contributors'];
+      teamSummary: ReturnType<typeof serializeForJSON>['teamSummary'];
       rawIssueCount: number;
       warning?: string;
     }
@@ -174,16 +194,18 @@ export async function GET(request: NextRequest) {
       priorities
     );
 
+    const serialized = serializeForJSON(contributors, teamSummary);
+
     setCached(cacheKey, {
-      contributors,
-      teamSummary,
+      contributors: serialized.contributors,
+      teamSummary: serialized.teamSummary,
       rawIssueCount: rawIssues.length,
       warning,
     }, TTL.ISSUES);
 
     return NextResponse.json({
-      contributors,
-      teamSummary,
+      contributors: serialized.contributors,
+      teamSummary: serialized.teamSummary,
       rawIssueCount: rawIssues.length,
       jqlUsed: jql,
       jqlExplanation,
